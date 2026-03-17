@@ -2,12 +2,22 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<title>四目並べ（CPU対戦）</title>
+<title>四目並べ（強いCPU）</title>
 <style>
 body {
     font-family: sans-serif;
     text-align: center;
     background: #f0f0f0;
+}
+
+#menu {
+    margin-top: 50px;
+}
+
+button {
+    padding: 10px 20px;
+    margin: 10px;
+    font-size: 16px;
 }
 
 #board {
@@ -33,29 +43,46 @@ body {
     margin-top: 20px;
     font-size: 20px;
 }
-
-button {
-    margin-top: 10px;
-    padding: 8px 16px;
-}
 </style>
 </head>
 <body>
 
-<h1>四目並べ（CPU対戦）</h1>
-<div id="board"></div>
-<div id="message">あなた（赤）の番です</div>
-<button onclick="resetGame()">リセット</button>
+<h1>四目並べ</h1>
+
+<div id="menu">
+    <button onclick="startGame('pvp')">2人対戦</button>
+    <button onclick="startGame('cpu')">CPU対戦</button>
+</div>
+
+<div id="game" style="display:none;">
+    <div id="board"></div>
+    <div id="message"></div>
+    <button onclick="backToMenu()">メニューに戻る</button>
+</div>
 
 <script>
 const ROWS = 6;
 const COLS = 7;
+
 let board = [];
-let currentPlayer = 1; // 1:プレイヤー, 2:CPU
+let currentPlayer = 1;
+let gameMode = "pvp";
 let gameOver = false;
 
 const boardElement = document.getElementById("board");
 const message = document.getElementById("message");
+
+function startGame(mode) {
+    gameMode = mode;
+    document.getElementById("menu").style.display = "none";
+    document.getElementById("game").style.display = "block";
+    init();
+}
+
+function backToMenu() {
+    document.getElementById("menu").style.display = "block";
+    document.getElementById("game").style.display = "none";
+}
 
 function init() {
     board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
@@ -73,31 +100,35 @@ function init() {
         }
     }
 
-    message.textContent = "あなた（赤）の番です";
+    updateMessage();
 }
 
 function handleClick(e) {
-    if (gameOver || currentPlayer !== 1) return;
+    if (gameOver) return;
+    if (gameMode === "cpu" && currentPlayer === 2) return;
 
-    const col = e.target.dataset.col;
+    const col = parseInt(e.target.dataset.col);
 
-    if (dropPiece(col, 1)) {
-        if (checkWinAll(1)) {
-            message.textContent = "あなたの勝ち！";
+    if (dropPiece(board, col, currentPlayer)) {
+        if (checkWin(board, currentPlayer)) {
+            message.textContent = (currentPlayer === 1 ? "赤" : "黄") + "の勝ち！";
             gameOver = true;
             return;
         }
 
-        currentPlayer = 2;
-        message.textContent = "CPU思考中...";
-        setTimeout(cpuMove, 500);
+        currentPlayer = currentPlayer === 1 ? 2 : 1;
+        updateMessage();
+
+        if (gameMode === "cpu" && currentPlayer === 2) {
+            setTimeout(cpuMove, 300);
+        }
     }
 }
 
-function dropPiece(col, player) {
+function dropPiece(bd, col, player) {
     for (let r = ROWS - 1; r >= 0; r--) {
-        if (board[r][col] === 0) {
-            board[r][col] = player;
+        if (bd[r][col] === 0) {
+            bd[r][col] = player;
             updateBoard();
             return true;
         }
@@ -107,74 +138,107 @@ function dropPiece(col, player) {
 
 function updateBoard() {
     const cells = document.querySelectorAll(".cell");
-
     cells.forEach((cell, i) => {
         const r = Math.floor(i / COLS);
         const c = i % COLS;
-
         cell.classList.remove("red", "yellow");
-
         if (board[r][c] === 1) cell.classList.add("red");
         if (board[r][c] === 2) cell.classList.add("yellow");
     });
 }
 
+function updateMessage() {
+    message.textContent = (currentPlayer === 1 ? "赤" : "黄") + "の番";
+}
+
+// ====== 強いCPU（ミニマックス） ======
 function cpuMove() {
-    let col = findBestMove();
+    let bestScore = -Infinity;
+    let bestCol = 0;
 
-    dropPiece(col, 2);
+    for (let col of getValidMoves(board)) {
+        let temp = copyBoard(board);
+        dropPiece(temp, col, 2);
+        let score = minimax(temp, 4, false);
+        if (score > bestScore) {
+            bestScore = score;
+            bestCol = col;
+        }
+    }
 
-    if (checkWinAll(2)) {
+    dropPiece(board, bestCol, 2);
+
+    if (checkWin(board, 2)) {
         message.textContent = "CPUの勝ち！";
         gameOver = true;
         return;
     }
 
     currentPlayer = 1;
-    message.textContent = "あなた（赤）の番です";
+    updateMessage();
 }
 
-function findBestMove() {
-    // 勝てるなら勝つ
-    for (let c = 0; c < COLS; c++) {
-        if (canWinNext(c, 2)) return c;
-    }
+function minimax(bd, depth, isMax) {
+    if (checkWin(bd, 2)) return 1000;
+    if (checkWin(bd, 1)) return -1000;
+    if (depth === 0) return evaluate(bd);
 
-    // 負けそうなら防ぐ
-    for (let c = 0; c < COLS; c++) {
-        if (canWinNext(c, 1)) return c;
-    }
+    let moves = getValidMoves(bd);
 
-    // ランダム
-    let valid = [];
-    for (let c = 0; c < COLS; c++) {
-        if (board[0][c] === 0) valid.push(c);
-    }
-
-    return valid[Math.floor(Math.random() * valid.length)];
-}
-
-function canWinNext(col, player) {
-    for (let r = ROWS - 1; r >= 0; r--) {
-        if (board[r][col] === 0) {
-            board[r][col] = player;
-            let win = checkWinAll(player);
-            board[r][col] = 0;
-            return win;
+    if (isMax) {
+        let maxEval = -Infinity;
+        for (let col of moves) {
+            let temp = copyBoard(bd);
+            dropPiece(temp, col, 2);
+            let eval = minimax(temp, depth - 1, false);
+            maxEval = Math.max(maxEval, eval);
         }
+        return maxEval;
+    } else {
+        let minEval = Infinity;
+        for (let col of moves) {
+            let temp = copyBoard(bd);
+            dropPiece(temp, col, 1);
+            let eval = minimax(temp, depth - 1, true);
+            minEval = Math.min(minEval, eval);
+        }
+        return minEval;
     }
-    return false;
 }
 
-function checkWinAll(player) {
+function evaluate(bd) {
+    let score = 0;
+
+    // 中央優先
+    for (let r = 0; r < ROWS; r++) {
+        if (bd[r][3] === 2) score += 3;
+    }
+
+    return score;
+}
+
+function getValidMoves(bd) {
+    let moves = [];
+    for (let c = 0; c < COLS; c++) {
+        if (bd[0][c] === 0) moves.push(c);
+    }
+    return moves;
+}
+
+function copyBoard(bd) {
+    return bd.map(row => row.slice());
+}
+
+// ====== 勝利判定 ======
+function checkWin(bd, player) {
     for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-            if (board[r][c] === player) {
+            if (bd[r][c] === player) {
                 if (
-                    count(r,c,1,0,player)+count(r,c,-1,0,player)>2 ||
-                    count(r,c,0,1,player)+count(r,c,0,-1,player)>2 ||
-                    count(r,c,1,1,player)+count(r,c,-1,-1,player)>2 ||
-                    count(r,c,1,-1,player)+count(r,c,-1,1,player)>2
+                    count(bd,r,c,1,0,player)+count(bd,r,c,-1,0,player)>2 ||
+                    count(bd,r,c,0,1,player)+count(bd,r,c,0,-1,player)>2 ||
+                    count(bd,r,c,1,1,player)+count(bd,r,c,-1,-1,player)>2 ||
+                    count(bd,r,c,1,-1,player)+count(bd,r,c,-1,1,player)>2
                 ) return true;
             }
         }
@@ -182,20 +246,14 @@ function checkWinAll(player) {
     return false;
 }
 
-function count(r,c,dr,dc,player){
+function count(bd,r,c,dr,dc,player){
     let cnt=0;
     r+=dr; c+=dc;
-    while(r>=0&&r<ROWS&&c>=0&&c<COLS&&board[r][c]===player){
+    while(r>=0&&r<ROWS&&c>=0&&c<COLS&&bd[r][c]===player){
         cnt++; r+=dr; c+=dc;
     }
     return cnt;
 }
-
-function resetGame() {
-    init();
-}
-
-init();
 </script>
 
 </body>
