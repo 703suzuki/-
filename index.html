@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>四目並べ</title>
+<style>
+body {
+    font-family: sans-serif;
+    text-align: center;
+    background: #f0f0f0;
+}
+
+h1 {
+    margin-top: 20px;
+}
+
+#board {
+    display: grid;
+    grid-template-columns: repeat(7, 60px);
+    gap: 5px;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+.cell {
+    width: 60px;
+    height: 60px;
+    background: #ddd;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.red {
+    background: red;
+}
+
+.yellow {
+    background: gold;
+}
+
+#message {
+    margin-top: 20px;
+    font-size: 20px;
+}
+button {
+    margin-top: 10px;
+    padding: 8px 16px;
+}
+</style>
+</head>
+<body>
+
+<h1>四目並べ</h1>
+<div id="board"></div>
+<div id="message">赤の番です</div>
+<button onclick="resetGame()">リセット</button>
+
+<script>
+const ROWS = 6;
+const COLS = 7;
+let board = [];
+let currentPlayer = 1; // 1:赤, 2:黄
+let gameOver = false;
+
+const boardElement = document.getElementById("board");
+const message = document.getElementById("message");
+
+function init() {
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    boardElement.innerHTML = "";
+
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            const cell = document.createElement("div");
+            cell.classList.add("cell");
+            cell.dataset.col = c;
+            cell.addEventListener("click", handleClick);
+            boardElement.appendChild(cell);
+        }
+    }
+
+    currentPlayer = 1;
+    gameOver = false;
+    message.textContent = "赤の番です";
+}
+
+function handleClick(e) {
+    if (gameOver) return;
+
+    const col = e.target.dataset.col;
+
+    for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r][col] === 0) {
+            board[r][col] = currentPlayer;
+            updateBoard();
+
+            if (checkWin(r, col)) {
+                message.textContent = (currentPlayer === 1 ? "赤" : "黄") + "の勝ち！";
+                gameOver = true;
+                return;
+            }
+
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            message.textContent = (currentPlayer === 1 ? "赤" : "黄") + "の番です";
+            return;
+        }
+    }
+}
+
+function updateBoard() {
+    const cells = document.querySelectorAll(".cell");
+
+    cells.forEach((cell, i) => {
+        const r = Math.floor(i / COLS);
+        const c = i % COLS;
+
+        cell.classList.remove("red", "yellow");
+
+        if (board[r][c] === 1) cell.classList.add("red");
+        if (board[r][c] === 2) cell.classList.add("yellow");
+    });
+}
+
+function checkWin(row, col) {
+    return (
+        count(row, col, 1, 0) + count(row, col, -1, 0) > 2 || // 縦
+        count(row, col, 0, 1) + count(row, col, 0, -1) > 2 || // 横
+        count(row, col, 1, 1) + count(row, col, -1, -1) > 2 || // 斜め
+        count(row, col, 1, -1) + count(row, col, -1, 1) > 2   // 逆斜め
+    );
+}
+
+function count(row, col, dr, dc) {
+    let r = row + dr;
+    let c = col + dc;
+    let cnt = 0;
+
+    while (
+        r >= 0 && r < ROWS &&
+        c >= 0 && c < COLS &&
+        board[r][c] === currentPlayer
+    ) {
+        cnt++;
+        r += dr;
+        c += dc;
+    }
+    return cnt;
+}
+
+function resetGame() {
+    init();
+}
+
+init();
+</script>
+
+</body>
+</html>
